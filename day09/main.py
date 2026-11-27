@@ -68,6 +68,63 @@ def part_two(data: list[str]) -> int:
     return 0
 
 
+def part_two_compressed(data: list[str]) -> int:
+    points = [Point(*[int(x) for x in line.split(",")]) for line in data]
+
+    # Compressed index for each distinct coordinate. Odd indices are the
+    # coordinates themselves; even indices are the gaps between neighbours
+    # (and a border on each side, which is always outside the loop).
+    xs = sorted({p.x for p in points})
+    ys = sorted({p.y for p in points})
+    cx = {x: 2 * i + 1 for i, x in enumerate(xs)}
+    cy = {y: 2 * i + 1 for i, y in enumerate(ys)}
+    width = 2 * len(xs) + 1
+    height = 2 * len(ys) + 1
+
+    # Draw the loop.
+    on_loop = [[False] * width for _ in range(height)]
+    for a, b in pairwise(chain(points, [points[0]])):
+        x1, x2 = sorted((cx[a.x], cx[b.x]))
+        y1, y2 = sorted((cy[a.y], cy[b.y]))
+        for y in range(y1, y2 + 1):
+            for x in range(x1, x2 + 1):
+                on_loop[y][x] = True
+
+    # Flood-fill the outside from a border corner.
+    outside = [[False] * width for _ in range(height)]
+    outside[0][0] = True
+    stack = [(0, 0)]
+    while stack:
+        x, y = stack.pop()
+        for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if (0 <= nx < width and 0 <= ny < height
+                    and not outside[ny][nx] and not on_loop[ny][nx]):
+                outside[ny][nx] = True
+                stack.append((nx, ny))
+
+    # Summed-area table: sums[y][x] = outside cells in [0, y) x [0, x).
+    sums = [[0] * (width + 1) for _ in range(height + 1)]
+    for y in range(height):
+        row_total = 0
+        for x in range(width):
+            row_total += outside[y][x]
+            sums[y + 1][x + 1] = sums[y][x + 1] + row_total
+
+    best = 0
+    for a, b in combinations(points, 2):
+        area = a.rectangle_area(b)
+        if area <= best:
+            continue
+        x1, x2 = sorted((cx[a.x], cx[b.x]))
+        y1, y2 = sorted((cy[a.y], cy[b.y]))
+        bad = (sums[y2 + 1][x2 + 1] - sums[y1][x2 + 1]
+               - sums[y2 + 1][x1] + sums[y1][x1])
+        if bad == 0:
+            best = area
+
+    return best
+
+
 def test_part_one() -> None:
     with Path("example.txt").open() as f:
         data = f.read().splitlines()
@@ -86,3 +143,4 @@ if __name__ == "__main__":
 
     print(f"Part 1: {part_one(data)}")
     print(f"Part 2: {part_two(data)}")
+    print(f"Part 2 (compressed): {part_two_compressed(data)}")
